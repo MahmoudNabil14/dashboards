@@ -18,7 +18,13 @@
             Dashboard Portal
           </div>
         </div>
-        <button type="button" class="back-btn hidden" id="backBtn">← All dashboards</button>
+        <div class="header-actions">
+          <div class="admin-bar hidden" id="adminBar">
+            <span class="admin-badge">Admin</span>
+            <button type="button" class="back-btn" id="signOutBtn">Sign out</button>
+          </div>
+          <button type="button" class="back-btn hidden" id="backBtn">← All dashboards</button>
+        </div>
       </div>
     </header>
 
@@ -52,6 +58,25 @@
         </div>
       </div>
     </footer>
+
+    <div class="login-overlay hidden" id="loginDialog" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+      <form class="login-card" id="loginForm" autocomplete="on">
+        <h2 id="loginTitle">Admin sign in</h2>
+        <label>
+          Email
+          <input type="email" name="email" autocomplete="username" required />
+        </label>
+        <label>
+          Password
+          <input type="password" name="password" autocomplete="current-password" required />
+        </label>
+        <p class="login-error" id="loginError" role="alert"></p>
+        <div class="login-actions">
+          <button type="button" class="back-btn" id="loginCancel">Cancel</button>
+          <button type="submit" class="btn" id="loginSubmit">Sign in</button>
+        </div>
+      </form>
+    </div>
 
     <script src="data.js"></script>
     <script src="app.js"></script>
