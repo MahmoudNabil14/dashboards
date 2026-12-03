@@ -21,6 +21,7 @@
         <div class="header-actions">
           <div class="admin-bar hidden" id="adminBar">
             <span class="admin-badge">Admin</span>
+            <button type="button" class="back-btn" id="addBtn">+ Add dashboard</button>
             <button type="button" class="back-btn" id="signOutBtn">Sign out</button>
           </div>
           <button type="button" class="back-btn hidden" id="backBtn">← All dashboards</button>
@@ -34,6 +35,7 @@
           <h1>Dashboards</h1>
           <p>Select a report to open.</p>
         </section>
+        <p class="grid-status" id="gridStatus">Loading dashboards…</p>
         <section class="grid" id="grid" aria-label="Dashboard list"></section>
       </div>
 
@@ -78,7 +80,32 @@
       </form>
     </div>
 
-    <script src="data.js"></script>
+    <div class="login-overlay hidden" id="editDialog" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+      <form class="login-card" id="editForm">
+        <h2 id="editTitle">Edit dashboard</h2>
+        <label>
+          Name
+          <input type="text" name="name" maxlength="200" required />
+        </label>
+        <label>
+          Link (Power BI "publish to web" URL)
+          <input type="url" name="link" placeholder="https://app.powerbi.com/view?r=…" />
+        </label>
+        <label class="check">
+          <input type="checkbox" name="is_public" />
+          Show to everyone (unticked: only the admin sees it)
+        </label>
+        <p class="login-error" id="editError" role="alert"></p>
+        <div class="login-actions">
+          <button type="button" class="back-btn danger hidden" id="editDelete">Remove</button>
+          <button type="button" class="back-btn" id="editCancel">Cancel</button>
+          <button type="submit" class="btn" id="editSave">Save</button>
+        </div>
+      </form>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+    <script src="config.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
