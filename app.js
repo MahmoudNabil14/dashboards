@@ -25,7 +25,42 @@
   const ADMIN_ROUTE = "#admin";
   const TABLE = "portal_dashboards";
   const cfg = window.PORTAL_CONFIG || {};
-  const db = window.supabase && window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  const SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js";
+  const CACHE_KEY = "sl-dashboards-cache";
+  const projectRef = (String(cfg.supabaseUrl).match(/https:\/\/([^.]+)\./) || [])[1];
+  const AUTH_KEY = "sb-" + projectRef + "-auth-token";
+  // The Supabase library is only needed for the admin. Visitors get the list with one
+  // plain request, so the page doesn't wait for a large script to download first.
+  let db = null;
+  let dbLoading = null;
+
+  function ensureDb() {
+    if (db) return Promise.resolve(db);
+    if (!dbLoading) {
+      dbLoading = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = SUPABASE_JS;
+        s.async = true;
+        s.onload = () => {
+          db = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+          resolve(db);
+        };
+        s.onerror = () => {
+          dbLoading = null;
+          reject(new Error("load"));
+        };
+        document.head.appendChild(s);
+      });
+    }
+    return dbLoading;
+  }
+
+  function storageGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function storageSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+  }
 
   let dashboards = [];
   let isAdmin = false;
@@ -49,22 +84,42 @@
   }
 
   // ---------- data ----------
+  async function fetchPublic() {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const res = await fetch(
+        cfg.supabaseUrl + "/rest/v1/" + TABLE +
+          "?select=id,name,link,is_public,sort_order&order=sort_order.asc,id.asc",
+        { headers: { apikey: cfg.supabaseKey }, signal: ctrl.signal }
+      );
+      if (!res.ok) throw new Error("http " + res.status);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function loadDashboards() {
-    if (!db) {
-      setStatus("Dashboards couldn't load. Check your connection and refresh.");
-      return;
+    try {
+      let data;
+      if (isAdmin) {
+        const r = await db
+          .from(TABLE)
+          .select("id, name, link, is_public, sort_order")
+          .order("sort_order", { ascending: true })
+          .order("id", { ascending: true });
+        if (r.error) throw r.error;
+        data = r.data;
+      } else {
+        data = await fetchPublic();
+        storageSet(CACHE_KEY, JSON.stringify(data));
+      }
+      dashboards = data || [];
+      renderGrid();
+    } catch (e) {
+      if (!dashboards.length) setStatus("Dashboards couldn't load. Refresh to try again.");
     }
-    const { data, error } = await db
-      .from(TABLE)
-      .select("id, name, link, is_public, sort_order")
-      .order("sort_order", { ascending: true })
-      .order("id", { ascending: true });
-    if (error) {
-      setStatus("Dashboards couldn't load. Refresh to try again.");
-      return;
-    }
-    dashboards = data || [];
-    renderGrid();
   }
 
   // ---------- views ----------
@@ -150,17 +205,22 @@
     loginError.textContent = "";
     loginForm.reset();
     openDialog(loginDialog, loginForm.elements.email);
+    ensureDb().catch(() => {});
   }
 
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!db) {
-      loginError.textContent = "Can't reach the server. Check your connection.";
-      return;
-    }
     loginError.textContent = "";
     loginSubmit.disabled = true;
     loginSubmit.textContent = "Signing in…";
+    try {
+      await ensureDb();
+    } catch (err) {
+      loginSubmit.disabled = false;
+      loginSubmit.textContent = "Sign in";
+      loginError.textContent = "Can't reach the server. Check your connection.";
+      return;
+    }
     const { data, error } = await db.auth.signInWithPassword({
       email: loginForm.elements.email.value.trim(),
       password: loginForm.elements.password.value
@@ -296,13 +356,26 @@
 
   // ---------- start ----------
   (async function init() {
+    // Show the last list this browser saw straight away, then refresh it.
+    try {
+      const cached = JSON.parse(storageGet(CACHE_KEY) || "null");
+      if (Array.isArray(cached) && cached.length) {
+        dashboards = cached;
+        renderGrid();
+      }
+    } catch (e) {}
+
     let session = null;
-    if (db) {
-      const res = await db.auth.getSession();
-      session = res.data && res.data.session;
-      db.auth.onAuthStateChange((_event, s) => {
-        if (sessionIsAdmin(s) !== isAdmin) applySession(s);
-      });
+    if (storageGet(AUTH_KEY)) {
+      // This browser has signed in as admin before: restore that session.
+      try {
+        await ensureDb();
+        const res = await db.auth.getSession();
+        session = res.data && res.data.session;
+        db.auth.onAuthStateChange((_event, s) => {
+          if (sessionIsAdmin(s) !== isAdmin) applySession(s);
+        });
+      } catch (e) {}
     }
     await applySession(session);
     checkRoute();
